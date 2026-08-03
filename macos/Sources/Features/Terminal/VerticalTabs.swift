@@ -48,8 +48,13 @@ final class VerticalTabsModel: ObservableObject {
                 forName: NSWindow.didBecomeKeyNotification,
                 object: nil,
                 queue: .main
-            ) { [weak self] _ in
-                self?.refresh()
+            ) { [weak self] notification in
+                guard let self,
+                      let window = notification.object as? NSWindow,
+                      window === self.controller?.window
+                else { return }
+
+                self.refresh()
             },
             center.addObserver(
                 forName: TerminalWindow.terminalWillCloseNotification,
@@ -96,9 +101,7 @@ final class VerticalTabsModel: ObservableObject {
 
     func select(_ item: VerticalTabItem) {
         guard let window = item.window.value else { return }
-        window.tabGroup?.selectedWindow = window
         window.makeKeyAndOrderFront(nil)
-        refresh()
     }
 
     func newTab() {
@@ -153,8 +156,15 @@ final class VerticalTabsModel: ObservableObject {
         groupWindowsObservation = group.observe(\.windows, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async { self?.refresh() }
         }
-        selectedWindowObservation = group.observe(\.selectedWindow, options: [.new]) { [weak self] _, _ in
-            DispatchQueue.main.async { self?.refresh() }
+        selectedWindowObservation = group.observe(\.selectedWindow, options: [.new]) { [weak self] group, _ in
+            guard let self,
+                  let window = self.controller?.window,
+                  group.selectedWindow === window
+            else { return }
+
+            DispatchQueue.main.async { [weak self] in
+                self?.refreshItemsOnly()
+            }
         }
     }
 

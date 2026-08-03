@@ -5,6 +5,12 @@ import Testing
 struct VerticalTabsTests {
     private let homeURL = URL(fileURLWithPath: "/Users/tester", isDirectory: true)
 
+    @Test func sidebarWidthIsClampedToLayoutBounds() {
+        #expect(VerticalTabsLayout.clampWidth(0) == VerticalTabsLayout.collapsedWidth)
+        #expect(VerticalTabsLayout.clampWidth(220) == 220)
+        #expect(VerticalTabsLayout.clampWidth(500) == VerticalTabsLayout.maximumWidth)
+    }
+
     @Test func directoryNameIsUsedForSidebarTitle() {
         let title = VerticalTabTitle.display(
             windowTitle: "tester@mac:~/github/ghostty",

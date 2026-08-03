@@ -9,6 +9,10 @@ enum VerticalTabsLayout {
     static let collapseSnapWidth: CGFloat = 76
     static let resizeHandleWidth: CGFloat = 7
     static let rowHeight: CGFloat = 34
+
+    static func clampWidth(_ width: CGFloat) -> CGFloat {
+        min(max(width, collapsedWidth), maximumWidth)
+    }
 }
 
 enum VerticalTabsPreferences {
@@ -20,8 +24,8 @@ enum VerticalTabsPreferences {
             return VerticalTabsLayout.defaultWidth
         }
 
-        return CGFloat(UserDefaults.ghostty.double(forKey: widthKey))
-            .clamped(to: VerticalTabsLayout.collapsedWidth...VerticalTabsLayout.maximumWidth)
+        return VerticalTabsLayout.clampWidth(
+            CGFloat(UserDefaults.ghostty.double(forKey: widthKey)))
     }
 }
 
@@ -263,8 +267,7 @@ struct VerticalTabsTerminalView<Content: View>: View {
     }
 
     private var width: CGFloat {
-        CGFloat(storedWidth)
-            .clamped(to: VerticalTabsLayout.collapsedWidth...VerticalTabsLayout.maximumWidth)
+        VerticalTabsLayout.clampWidth(CGFloat(storedWidth))
     }
 
     private var isCollapsed: Bool {
@@ -312,8 +315,7 @@ struct VerticalTabsTerminalView<Content: View>: View {
     }
 
     private func setWidth(_ proposedWidth: CGFloat) {
-        let width = proposedWidth
-            .clamped(to: VerticalTabsLayout.collapsedWidth...VerticalTabsLayout.maximumWidth)
+        let width = VerticalTabsLayout.clampWidth(proposedWidth)
         storedWidth = Double(width)
 
         if width >= VerticalTabsLayout.collapseSnapWidth {

@@ -40,6 +40,9 @@ class BaseTerminalController: NSWindowController,
         didSet { syncFocusToSurfaceTree() }
     }
 
+    /// The working directory reported by the currently focused surface.
+    @objc dynamic private(set) var currentDirectoryURL: URL?
+
     /// The tree of splits within this terminal window.
     @Published var surfaceTree: SplitTree<Ghostty.SurfaceView> = .init() {
         didSet { surfaceTreeDidChange(from: oldValue, to: surfaceTree) }
@@ -871,6 +874,8 @@ class BaseTerminalController: NSWindowController,
     }
 
     func pwdDidChange(to: URL?) {
+        currentDirectoryURL = to
+
         guard let window else { return }
 
         if derivedConfig.macosTitlebarProxyIcon == .visible {

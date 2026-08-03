@@ -3,16 +3,43 @@ import Combine
 import SwiftUI
 
 enum VerticalTabsLayout {
-    static let expandedWidth: CGFloat = 220
     static let collapsedWidth: CGFloat = 44
+    static let defaultWidth: CGFloat = 220
+    static let maximumWidth: CGFloat = 420
+    static let collapseSnapWidth: CGFloat = 76
+    static let resizeHandleWidth: CGFloat = 7
     static let rowHeight: CGFloat = 34
 }
 
 enum VerticalTabsPreferences {
-    static let collapsedKey = AppIdentity.identifier("vertical-tabs.collapsed")
+    static let widthKey = AppIdentity.identifier("vertical-tabs.width")
+    static let lastExpandedWidthKey = AppIdentity.identifier("vertical-tabs.last-expanded-width")
 
-    static var isCollapsed: Bool {
-        UserDefaults.ghostty.bool(forKey: collapsedKey)
+    static var width: CGFloat {
+        guard UserDefaults.ghostty.object(forKey: widthKey) != nil else {
+            return VerticalTabsLayout.defaultWidth
+        }
+
+        return CGFloat(UserDefaults.ghostty.double(forKey: widthKey))
+            .clamped(to: VerticalTabsLayout.collapsedWidth...VerticalTabsLayout.maximumWidth)
+    }
+}
+
+enum VerticalTabTitle {
+    static func display(
+        windowTitle: String,
+        directoryURL: URL?,
+        homeDirectoryURL: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> String {
+        guard let directoryURL else { return windowTitle }
+
+        let standardizedURL = directoryURL.standardizedFileURL
+        if standardizedURL == homeDirectoryURL.standardizedFileURL {
+            return "~"
+        }
+
+        let directoryName = standardizedURL.lastPathComponent
+        return directoryName.isEmpty ? standardizedURL.path : directoryName
     }
 }
 
@@ -20,6 +47,7 @@ struct VerticalTabItem: Identifiable {
     let id: ObjectIdentifier
     let index: Int
     let title: String
+    let fullTitle: String
     let isSelected: Bool
     let color: TerminalTabColor
     let window: Weak<NSWindow>
@@ -36,7 +64,7 @@ final class VerticalTabsModel: ObservableObject {
     private weak var observedGroup: NSWindowTabGroup?
     private var groupWindowsObservation: NSKeyValueObservation?
     private var selectedWindowObservation: NSKeyValueObservation?
-    private var titleObservations: [NSKeyValueObservation] = []
+    private var windowMetadataObservations: [NSKeyValueObservation] = []
     private var notificationObservers: [NSObjectProtocol] = []
 
     init(controller: TerminalController) {
@@ -84,19 +112,9 @@ final class VerticalTabsModel: ObservableObject {
         }
 
         let windows = window.tabGroup?.windows ?? [window]
-        observeTitles(of: windows)
+        observeWindowMetadata(of: windows)
         let selectedWindow = window.tabGroup?.selectedWindow ?? window
-
-        items = windows.enumerated().map { index, candidate in
-            VerticalTabItem(
-                id: ObjectIdentifier(candidate),
-                index: index,
-                title: candidate.title,
-                isSelected: candidate === selectedWindow,
-                color: (candidate as? TerminalWindow)?.tabColor ?? .none,
-                window: Weak(candidate)
-            )
-        }
+        updateItems(windows: windows, selectedWindow: selectedWindow)
     }
 
     func select(_ item: VerticalTabItem) {
@@ -168,12 +186,22 @@ final class VerticalTabsModel: ObservableObject {
         }
     }
 
-    private func observeTitles(of windows: [NSWindow]) {
-        titleObservations.forEach { $0.invalidate() }
-        titleObservations = windows.map { window in
-            window.observe(\.title, options: [.new]) { [weak self] _, _ in
-                DispatchQueue.main.async { self?.refreshItemsOnly() }
+    private func observeWindowMetadata(of windows: [NSWindow]) {
+        windowMetadataObservations.forEach { $0.invalidate() }
+        windowMetadataObservations = windows.flatMap { window in
+            var observations = [
+                window.observe(\.title, options: [.new]) { [weak self] _, _ in
+                    DispatchQueue.main.async { self?.refreshItemsOnly() }
+                },
+            ]
+
+            if let controller = window.windowController as? BaseTerminalController {
+                observations.append(controller.observe(\.currentDirectoryURL, options: [.new]) { [weak self] _, _ in
+                    DispatchQueue.main.async { self?.refreshItemsOnly() }
+                })
             }
+
+            return observations
         }
     }
 
@@ -181,12 +209,19 @@ final class VerticalTabsModel: ObservableObject {
         guard let window = controller?.window else { return }
         let windows = window.tabGroup?.windows ?? [window]
         let selectedWindow = window.tabGroup?.selectedWindow ?? window
+        updateItems(windows: windows, selectedWindow: selectedWindow)
+    }
 
+    private func updateItems(windows: [NSWindow], selectedWindow: NSWindow) {
         items = windows.enumerated().map { index, candidate in
             VerticalTabItem(
                 id: ObjectIdentifier(candidate),
                 index: index,
-                title: candidate.title,
+                title: VerticalTabTitle.display(
+                    windowTitle: candidate.title,
+                    directoryURL: (candidate.windowController as? BaseTerminalController)?.currentDirectoryURL
+                ),
+                fullTitle: candidate.title,
                 isSelected: candidate === selectedWindow,
                 color: (candidate as? TerminalWindow)?.tabColor ?? .none,
                 window: Weak(candidate)
@@ -197,6 +232,16 @@ final class VerticalTabsModel: ObservableObject {
 
 struct VerticalTabsTerminalView<Content: View>: View {
     @ObservedObject var model: VerticalTabsModel
+    @AppStorage(
+        VerticalTabsPreferences.widthKey,
+        store: .ghostty
+    ) private var storedWidth = Double(VerticalTabsLayout.defaultWidth)
+    @AppStorage(
+        VerticalTabsPreferences.lastExpandedWidthKey,
+        store: .ghostty
+    ) private var lastExpandedWidth = Double(VerticalTabsLayout.defaultWidth)
+    @State private var dragStartWidth: CGFloat?
+
     let content: Content
 
     init(model: VerticalTabsModel, @ViewBuilder content: () -> Content) {
@@ -206,19 +251,82 @@ struct VerticalTabsTerminalView<Content: View>: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            VerticalTabsView(model: model)
-            Divider()
+            VerticalTabsView(
+                model: model,
+                width: width,
+                isCollapsed: isCollapsed,
+                toggleCollapsed: toggleCollapsed
+            )
+            resizeHandle
             content
+        }
+    }
+
+    private var width: CGFloat {
+        CGFloat(storedWidth)
+            .clamped(to: VerticalTabsLayout.collapsedWidth...VerticalTabsLayout.maximumWidth)
+    }
+
+    private var isCollapsed: Bool {
+        width <= VerticalTabsLayout.collapsedWidth
+    }
+
+    private var resizeHandle: some View {
+        ZStack {
+            Color.clear
+            Rectangle()
+                .fill(Color(nsColor: .separatorColor))
+                .frame(width: 1)
+        }
+        .frame(width: VerticalTabsLayout.resizeHandleWidth)
+        .contentShape(Rectangle())
+        .help("Drag to resize tabs")
+        .accessibilityLabel("Resize Tabs Sidebar")
+        .accessibilityIdentifier("VerticalTabsResizeHandle")
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    let startWidth = dragStartWidth ?? width
+                    if dragStartWidth == nil {
+                        dragStartWidth = startWidth
+                    }
+
+                    setWidth(startWidth + value.translation.width)
+                }
+                .onEnded { _ in
+                    if width < VerticalTabsLayout.collapseSnapWidth {
+                        storedWidth = Double(VerticalTabsLayout.collapsedWidth)
+                    }
+                    dragStartWidth = nil
+                }
+        )
+    }
+
+    private func toggleCollapsed() {
+        if isCollapsed {
+            setWidth(CGFloat(lastExpandedWidth))
+        } else {
+            lastExpandedWidth = Double(width)
+            storedWidth = Double(VerticalTabsLayout.collapsedWidth)
+        }
+    }
+
+    private func setWidth(_ proposedWidth: CGFloat) {
+        let width = proposedWidth
+            .clamped(to: VerticalTabsLayout.collapsedWidth...VerticalTabsLayout.maximumWidth)
+        storedWidth = Double(width)
+
+        if width >= VerticalTabsLayout.collapseSnapWidth {
+            lastExpandedWidth = Double(width)
         }
     }
 }
 
 private struct VerticalTabsView: View {
     @ObservedObject var model: VerticalTabsModel
-    @AppStorage(
-        VerticalTabsPreferences.collapsedKey,
-        store: .ghostty
-    ) private var isCollapsed = false
+    let width: CGFloat
+    let isCollapsed: Bool
+    let toggleCollapsed: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -235,7 +343,7 @@ private struct VerticalTabsView: View {
                 .padding(.horizontal, 5)
             }
         }
-        .frame(width: isCollapsed ? VerticalTabsLayout.collapsedWidth : VerticalTabsLayout.expandedWidth)
+        .frame(width: width)
         .background(.ultraThinMaterial)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("VerticalTabSidebar")
@@ -244,7 +352,7 @@ private struct VerticalTabsView: View {
     private var header: some View {
         HStack(spacing: 6) {
             Button {
-                isCollapsed.toggle()
+                toggleCollapsed()
             } label: {
                 Image(systemName: isCollapsed ? "sidebar.left" : "sidebar.leading")
                     .frame(width: 20, height: 20)
@@ -298,7 +406,7 @@ private struct VerticalTabsView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(isCollapsed ? item.title : "")
+            .help(isCollapsed ? item.fullTitle : "")
             .accessibilityLabel("Tab \(item.index), \(item.title)")
             .accessibilityValue(item.isSelected ? "Selected" : "")
             .accessibilityIdentifier("VerticalTab-\(item.index)")

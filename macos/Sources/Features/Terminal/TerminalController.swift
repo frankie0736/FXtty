@@ -1087,9 +1087,8 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         // SwiftUI focus chain.
         if var initialSize = focusedSurface?.initialSize {
             if config.macosTitlebarStyle == .tabs {
-                initialSize.width += VerticalTabsPreferences.isCollapsed
-                    ? VerticalTabsLayout.collapsedWidth
-                    : VerticalTabsLayout.expandedWidth
+                initialSize.width += VerticalTabsPreferences.width
+                    + VerticalTabsLayout.resizeHandleWidth
             }
             container.initialContentSize = initialSize
         }

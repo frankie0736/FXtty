@@ -9,11 +9,9 @@ class DockTilePlugin: NSObject, NSDockTilePlugIn {
 
     // Separate defaults based on debug vs release builds so we can test icons
     // without messing up releases.
-    #if DEBUG
-    private let ghosttyUserDefaults = UserDefaults(suiteName: "com.mitchellh.ghostty.debug")
-    #else
-    private let ghosttyUserDefaults = UserDefaults(suiteName: "com.mitchellh.ghostty")
-    #endif
+    private let ghosttyUserDefaults = UserDefaults(
+        suiteName: AppIdentity.hostDefaultsSuiteIdentifier
+    )
 
     private var iconChangeObserver: Any?
 
@@ -55,7 +53,7 @@ class DockTilePlugin: NSObject, NSDockTilePlugIn {
             // Use the `Blueprint` icon to distinguish Debug from Release builds.
             appIcon = pluginBundle.image(forResource: "BlueprintImage")!
             #else
-            // Reset to Ghostty.icon
+            // Reset to FXtty.icon
             appIcon = nil
             #endif
         } else {

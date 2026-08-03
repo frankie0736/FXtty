@@ -3294,12 +3294,9 @@ keybind: Keybinds = .{},
 /// avoids a disjointed appearance where the titlebar color changes
 /// but all the topmost terminals don't match.
 ///
-/// The "tabs" style is a completely custom titlebar that integrates the
-/// tab bar into the titlebar. This titlebar always matches the background
-/// color of the terminal. There are some limitations to this style:
-/// On macOS 13 and below, saved window state will not restore tabs correctly.
-/// macOS 14 does not have this issue and any other macOS version has not
-/// been tested.
+/// The "tabs" style keeps the native macOS tab group but replaces its
+/// horizontal tab bar with a vertical sidebar on the left. The sidebar can
+/// be collapsed to show only zero-based tab indexes.
 ///
 /// The "hidden" style hides the titlebar. Unlike `window-decoration = none`,
 /// however, it does not remove the frame from the window or cause it to have

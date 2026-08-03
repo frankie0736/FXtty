@@ -22,16 +22,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         case .native: "Terminal"
         case .hidden: "TerminalHiddenTitlebar"
         case .transparent: "TerminalTransparentTitlebar"
-        case .tabs:
-#if compiler(>=6.2)
-            if #available(macOS 26.0, *) {
-                "TerminalTabsTitlebarTahoe"
-            } else {
-                "TerminalTabsTitlebarVentura"
-            }
-#else
-            "TerminalTabsTitlebarVentura"
-#endif
+        case .tabs: "TerminalVerticalTabs"
         }
 
         return nib
@@ -60,6 +51,9 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
 
     /// The notification cancellable for focused surface property changes.
     private var surfaceAppearanceCancellables: Set<AnyCancellable> = []
+
+    /// A read-only projection of the native tab group for the vertical sidebar.
+    lazy private(set) var verticalTabsModel = VerticalTabsModel(controller: self)
 
     init(_ ghostty: Ghostty.App,
          withBaseConfig base: Ghostty.SurfaceConfiguration? = nil,
@@ -576,6 +570,10 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
                 }
             }
         }
+
+        if derivedConfig.macosTitlebarStyle == .tabs {
+            verticalTabsModel.refresh()
+        }
     }
 
     private func fixTabBar() {
@@ -1074,14 +1072,27 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
 
         // Initialize our content view to the SwiftUI root
         let container = TerminalViewContainer {
-            TerminalView(ghostty: ghostty, viewModel: self, delegate: self)
+            if config.macosTitlebarStyle == .tabs {
+                VerticalTabsTerminalView(model: verticalTabsModel) {
+                    TerminalView(ghostty: ghostty, viewModel: self, delegate: self)
+                }
+            } else {
+                TerminalView(ghostty: ghostty, viewModel: self, delegate: self)
+            }
         }
 
         // Set the initial content size on the container so that
         // intrinsicContentSize returns the correct value immediately,
         // without waiting for @FocusedValue to propagate through the
         // SwiftUI focus chain.
-        container.initialContentSize = focusedSurface?.initialSize
+        if var initialSize = focusedSurface?.initialSize {
+            if config.macosTitlebarStyle == .tabs {
+                initialSize.width += VerticalTabsPreferences.isCollapsed
+                    ? VerticalTabsLayout.collapsedWidth
+                    : VerticalTabsLayout.expandedWidth
+            }
+            container.initialContentSize = initialSize
+        }
 
         window.contentView = container
 
@@ -1455,38 +1466,48 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         // If our index is the same we do nothing
         guard finalIndex != selectedIndex else { return }
 
-        // Get our target window
+        moveTab(selectedWindow, to: finalIndex)
+    }
+
+    /// Moves a native tab to an absolute zero-based index. Both keyboard actions
+    /// and vertical-sidebar drops use this single ordering operation.
+    @discardableResult
+    func moveTab(_ sourceWindow: NSWindow, to finalIndex: Int) -> Bool {
+        guard let tabGroup = sourceWindow.tabGroup else { return false }
+        let tabbedWindows = tabGroup.windows
+        guard let sourceIndex = tabbedWindows.firstIndex(of: sourceWindow),
+              tabbedWindows.indices.contains(finalIndex),
+              sourceIndex != finalIndex
+        else { return false }
+
         let targetWindow = tabbedWindows[finalIndex]
+        let ordering: NSWindow.OrderingMode = finalIndex < sourceIndex ? .below : .above
 
-        // Moving tabs on macOS 26 RC causes very nasty visual glitches in the titlebar tabs.
-        // I believe this is due to messed up constraints for our hacky tab bar. I'd like to
-        // find a better workaround. For now, this improves things dramatically.
-        //
-        // Reproduction: titlebar tabs, create two tabs, "move tab left"
-        if #available(macOS 26, *) {
-            if window is TitlebarTabsTahoeTerminalWindow {
-                tabGroup.removeWindow(selectedWindow)
-                targetWindow.addTabbedWindowSafely(selectedWindow, ordered: action.amount < 0 ? .below : .above)
-                DispatchQueue.main.async {
-                    selectedWindow.makeKey()
-                }
-
-                return
-            }
-        }
+        Ghostty.logger.debug(
+            """
+            tab_reorder \
+            group=\(ObjectIdentifier(tabGroup).hexString, privacy: .public) \
+            source_index=\(sourceIndex) target_index=\(finalIndex) \
+            tab_count=\(tabbedWindows.count)
+            """
+        )
 
         // Begin a group of window operations to minimize visual updates
         NSAnimationContext.beginGrouping()
         NSAnimationContext.current.duration = 0
+        defer { NSAnimationContext.endGrouping() }
 
         // Remove and re-add the window in the correct position
-        tabGroup.removeWindow(selectedWindow)
-        targetWindow.addTabbedWindowSafely(selectedWindow, ordered: action.amount < 0 ? .below : .above)
+        tabGroup.removeWindow(sourceWindow)
+        guard targetWindow.addTabbedWindowSafely(sourceWindow, ordered: ordering) else {
+            return false
+        }
 
         // Ensure our window remains selected
-        selectedWindow.makeKey()
+        sourceWindow.makeKey()
 
-        NSAnimationContext.endGrouping()
+        verticalTabsModel.refresh()
+        return true
     }
 
     @objc private func onGotoTab(notification: SwiftUI.Notification) {

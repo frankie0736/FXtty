@@ -1,32 +1,52 @@
-<!-- LOGO -->
 <h1>
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/fe853809-ba8b-400b-83ab-a9a0da25be8a" alt="Logo" width="128">
-  <br>Ghostty
+  <img src="images/FXtty.icon/Assets/FXtty.png" alt="FXtty logo" width="128">
+  <br>FXtty
 </h1>
   <p align="center">
-    Fast, native, feature-rich terminal emulator pushing modern features.
+    A macOS-focused Ghostty fork with collapsible vertical tabs.
     <br />
-    A native GUI or embeddable library via <code>libghostty</code>.
+    Built on Ghostty's native SwiftUI/AppKit frontend and Zig terminal core.
     <br />
     <a href="#about">About</a>
     ·
-    <a href="https://ghostty.org/download">Download</a>
-    ·
-    <a href="https://ghostty.org/docs">Documentation</a>
+    <a href="#building">Building</a>
     ·
     <a href="CONTRIBUTING.md">Contributing</a>
-    ·
-    <a href="HACKING.md">Developing</a>
   </p>
 </p>
 
 ## About
 
-Ghostty is a terminal emulator that differentiates itself by being
-fast, feature-rich, and native. While there are many excellent terminal
-emulators available, they all force you to choose between speed,
-features, or native UIs. Ghostty provides all three.
+FXtty is an unofficial, macOS-focused derivative of
+[Ghostty](https://github.com/ghostty-org/ghostty). It keeps Ghostty's terminal
+engine and native window model while replacing `macos-titlebar-style = tabs`
+with a collapsible vertical tab sidebar. Expanded tabs show their titles;
+collapsed tabs show zero-based indexes (`0`, `1`, `2`, ...).
+
+FXtty is not affiliated with or endorsed by the Ghostty project. The source is
+distributed under the MIT License; the original Ghostty copyright and license
+notice are preserved in [LICENSE](LICENSE).
+
+## Building
+
+FXtty currently targets macOS. Follow [HACKING.md](HACKING.md) for toolchain
+setup, then build the application with:
+
+```sh
+macos/build.nu --configuration Debug --action build
+```
+
+The resulting application is `macos/build/Debug/FXtty.app`. Existing
+`~/.config/ghostty` configuration files and terminal compatibility identifiers
+remain supported; macOS preferences and caches use FXtty's separate Bundle ID.
+
+## Upstream
+
+The shared terminal core, configuration reference, and most development
+documentation remain upstream Ghostty documentation. See
+[ghostty.org/docs](https://ghostty.org/docs) and the
+[Ghostty repository](https://github.com/ghostty-org/ghostty).
 
 **`libghostty`** is a cross-platform, zero-dependency C and Zig library
 for building terminal emulators or utilizing terminal functionality
@@ -38,9 +58,10 @@ for smaller examples of using `libghostty` in C and Zig.
 
 For more details, see [About Ghostty](https://ghostty.org/docs/about).
 
-## Download
+## Upstream Ghostty Downloads
 
-See the [download page](https://ghostty.org/download) on the Ghostty website.
+Official Ghostty builds—not FXtty builds—are available from the
+[Ghostty download page](https://ghostty.org/download).
 
 ## Documentation
 
@@ -48,11 +69,11 @@ See the [documentation](https://ghostty.org/docs) on the Ghostty website.
 
 ## Contributing and Developing
 
-If you have any ideas, issues, etc. regarding Ghostty, or would like to
-contribute to Ghostty through pull requests, please check out our
-["Contributing to Ghostty"](CONTRIBUTING.md) document. Those who would like
-to get involved with Ghostty's development as well should also read the
-["Developing Ghostty"](HACKING.md) document for more technical details.
+The inherited development guide remains in [HACKING.md](HACKING.md). Upstream
+Ghostty contribution rules are documented in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+The remainder of this document describes the inherited Ghostty engine and
+roadmap; it is retained as upstream technical context for this fork.
 
 ## Roadmap and Status
 

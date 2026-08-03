@@ -44,8 +44,8 @@ func requestIntentPermission() async -> Bool {
             }
 
             PermissionRequest.show(
-                "com.mitchellh.ghostty.shortcutsPermission",
-                message: "Allow Shortcuts to interact with Ghostty?",
+                AppIdentity.identifier("shortcutsPermission"),
+                message: "Allow Shortcuts to interact with FXtty?",
                 allowDuration: .forever,
                 rememberDuration: nil,
             ) { response in

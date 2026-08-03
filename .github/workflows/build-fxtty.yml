@@ -35,7 +35,7 @@ jobs:
         run: macos/build.nu --configuration ReleaseLocal --action build
 
       - name: Test FXtty.app
-        run: macos/build.nu --configuration ReleaseLocal --action test
+        run: macos/build.nu --action test
 
       - name: Verify application
         run: |

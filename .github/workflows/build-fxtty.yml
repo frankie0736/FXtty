@@ -1,0 +1,48 @@
+name: Build FXtty
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    runs-on: macos-26
+    env:
+      ZIG_LOCAL_CACHE_DIR: ${{ github.workspace }}/.zig-cache/local
+      ZIG_GLOBAL_CACHE_DIR: ${{ github.workspace }}/.zig-cache/global
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build GhosttyKit
+        run: nix develop -c zig build -Doptimize=ReleaseFast -Demit-macos-app=false
+
+      - name: Install Nushell
+        run: brew install nushell
+
+      - name: Build FXtty.app
+        run: macos/build.nu --configuration ReleaseLocal --action build
+
+      - name: Verify application
+        run: |
+          test -d macos/build/ReleaseLocal/FXtty.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' macos/build/ReleaseLocal/FXtty.app/Contents/Info.plist)" = "io.github.frankie0736.fxtty"
+          codesign --verify --deep --strict macos/build/ReleaseLocal/FXtty.app
+
+      - name: Package application
+        run: ditto -c -k --sequesterRsrc --keepParent macos/build/ReleaseLocal/FXtty.app FXtty-macos-arm64.zip
+
+      - name: Upload application
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: FXtty-macos-arm64
+          path: FXtty-macos-arm64.zip
+          if-no-files-found: error

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     tags:
-      - "fxtty-v*"
+      - "v*"
 
 permissions:
   contents: read
@@ -54,7 +54,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/fxtty-v')
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: build-macos
     runs-on: ubuntu-latest
     permissions:
@@ -77,5 +77,5 @@ jobs:
             --verify-tag \
             --latest \
             --generate-notes \
-            --title "FXtty ${RELEASE_TAG#fxtty-}" \
+            --title "FXtty $RELEASE_TAG" \
             --notes "macOS ARM64 build. This build is ad-hoc signed and is not notarized. If Gatekeeper blocks the first launch, right-click FXtty.app and choose Open."

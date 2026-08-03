@@ -2,6 +2,9 @@ name: Build FXtty
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - "fxtty-v*"
 
 permissions:
   contents: read
@@ -31,6 +34,9 @@ jobs:
       - name: Build FXtty.app
         run: macos/build.nu --configuration ReleaseLocal --action build
 
+      - name: Test FXtty.app
+        run: macos/build.nu --configuration ReleaseLocal --action test
+
       - name: Verify application
         run: |
           test -d macos/build/ReleaseLocal/FXtty.app
@@ -46,3 +52,30 @@ jobs:
           name: FXtty-macos-arm64
           path: FXtty-macos-arm64.zip
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/fxtty-v')
+    needs: build-macos
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download application
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: FXtty-macos-arm64
+          path: dist
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" \
+            dist/FXtty-macos-arm64.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --latest \
+            --generate-notes \
+            --title "FXtty ${RELEASE_TAG#fxtty-}" \
+            --notes "macOS ARM64 build. This build is ad-hoc signed and is not notarized. If Gatekeeper blocks the first launch, right-click FXtty.app and choose Open."

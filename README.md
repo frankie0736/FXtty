@@ -10,6 +10,8 @@
     <br />
     <a href="#about">About</a>
     ·
+    <a href="#download">Download</a>
+    ·
     <a href="#building">Building</a>
     ·
     <a href="CONTRIBUTING.md">Contributing</a>
@@ -21,12 +23,21 @@
 FXtty is an unofficial, macOS-focused derivative of
 [Ghostty](https://github.com/ghostty-org/ghostty). It keeps Ghostty's terminal
 engine and native window model while replacing `macos-titlebar-style = tabs`
-with a collapsible vertical tab sidebar. Expanded tabs show their titles;
-collapsed tabs show zero-based indexes (`0`, `1`, `2`, ...).
+with a resizable vertical tab sidebar. Expanded tabs show the active pane's
+directory name; collapsed tabs show zero-based indexes (`0`, `1`, `2`, ...).
 
 FXtty is not affiliated with or endorsed by the Ghostty project. The source is
 distributed under the MIT License; the original Ghostty copyright and license
 notice are preserved in [LICENSE](LICENSE).
+
+## Download
+
+Apple Silicon builds are available from
+[GitHub Releases](https://github.com/frankie0736/FXtty/releases). Download
+`FXtty-macos-arm64.zip`, extract it, and move `FXtty.app` to Applications.
+
+Release builds are ad-hoc signed but not notarized. If macOS blocks the first
+launch, right-click `FXtty.app` and choose **Open**.
 
 ## Building
 
